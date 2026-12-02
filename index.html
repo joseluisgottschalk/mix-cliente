@@ -2,6 +2,16 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<script>/*PORTAL-DS:INICIO — acesso pelo Portal Comercial*/(function(){
+var PORTAL_URL="../Comercial/", EXIGE=true;
+var s=null;try{s=JSON.parse(sessionStorage.getItem("portalDS")||"null")}catch(e){}
+if(s&&!(s.exp>Date.now()))s=null;
+window.PORTAL=s;window.PORTAL_REGS=s&&s.regs&&s.regs.length?s.regs:null;window.PORTAL_REPS=s&&s.reps?new Set(s.reps.map(String)):null;
+if(!s&&EXIGE){document.documentElement.style.display="none";try{(window.top!==window?window.top:window).location.replace(PORTAL_URL)}catch(e){location.replace(PORTAL_URL)}throw new Error("Acesse pelo Portal Comercial")}
+var h=document.documentElement;
+if(s&&window.top!==window){h.classList.add("portal");h.setAttribute("data-theme","light")}
+if(s&&!s.admin)h.classList.add("pu");
+})();/*PORTAL-DS:FIM*/</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mix por cliente</title>
 <style>
@@ -51,6 +61,7 @@ th.c{text-align:center}th.s2{font-weight:400;font-size:12px}th.x{cursor:default}
 .tx{color:var(--tx)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>/*PORTAL-DS*/html.portal{--bg:#f6f4f1;--bd:#e6e0d8;--ac:#9a5918;--hov:#f9efe3;--hd:#f3efe9}html.portal .top h1{display:none}html.pu #upb{display:none}</style>
 </head>
 <body>
 <div class="w">

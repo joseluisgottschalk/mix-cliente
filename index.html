@@ -26,6 +26,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-app
 h1{font-size:20px;margin:0 0 2px}
 .mu{color:var(--mu)}.s{font-size:12px}.mo{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-top:12px}
+.comp{margin-top:10px}.comp summary{cursor:pointer;font-weight:600}.comp .tw{max-height:360px;overflow:auto;margin-top:8px;border:1px solid var(--bd);border-radius:8px}.comp table th{position:sticky;top:0;cursor:default}.comp td,.comp th{padding:6px 10px}.tagc{font-size:11px;border-radius:999px;padding:1px 7px;border:1px solid var(--bd);white-space:nowrap}.tagc.ok{background:var(--hov)}
 .ctl,.flt{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .seg{display:flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden}
 .seg button{border:0;background:transparent;color:var(--tx);padding:8px 14px;font:inherit;cursor:pointer}
@@ -123,6 +124,7 @@ try{const s=await idbGet('base');if(s&&s.blob)loc=await gunz(s.blob)}catch(e){}
 try{rm=await buscarRemoto()}catch(e){}
 D=[rm,loc].filter(Boolean).sort((x,y)=>tsOf(y)-tsOf(x))[0]||await embedded();init()}
 carregar().catch(e=>{$('st').textContent='Não foi possível carregar os dados: '+e.message});
+carregarCadastro();
 //@@IMPORT-START
 const normH=s=>norm(String(s)).replace(/[^a-z0-9]/g,'');
 const FIELDS={nf:'nf',cdrepresentant:'rep',codigo:'codigo',item:'item',descricao:'desc',data:'data',quantidade:'q',preco:'p',total:'t',ano:'ano',grade:'grade',nomecompleto:'nome',cdcentralizado:'cen'};
@@ -241,6 +243,23 @@ items:itms.map(c=>[c,it.get(c)||'']),rows}}
 const repLbl=i=>i>=0&&D.reps&&D.reps[i]?D.reps[i][0]+(D.reps[i][1]?' – '+D.reps[i][1]:''):'';
 const fmtD=n=>n?serialToStr(n):'';
 let hasAl=false;
+/* ---------- cadastro: CNPJ e composição das centralizadoras (dados/cadastro.json, gravado pelo n8n) ---------- */
+let CAD=null,CADcen=null;
+const fmtDoc=d=>{d=String(d||'').replace(/\D/g,'');if(d.length===14)return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');if(d.length===11)return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');return d};
+const docDe=cod=>CAD&&CAD.get(cod)?CAD.get(cod)[1]:'';
+async function carregarCadastro(){
+  try{const u=/^https?:$/.test(location.protocol)?'dados/cadastro.json':'https://joseluisgottschalk.github.io/mix-cliente/dados/cadastro.json';
+    const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j||!Array.isArray(j.c)||!j.c.length)return;
+    CAD=new Map();CADcen=new Map();
+    for(const [cod,nome,doc,cen] of j.c){CAD.set(cod,[nome,doc,cen]);if(cen&&cen!==cod){if(!CADcen.has(cen))CADcen.set(cen,[]);CADcen.get(cen).push(cod)}}
+    if(D&&cIdx){indexarDoc();if(sel!==null)render()}
+  }catch(e){}
+}
+function indexarDoc(){if(!CAD||!cIdx)return;cIdx=D.clients.map(c=>norm(c[0]+' '+c[1])+' '+docDe(c[0]));nIdx=D.cen.map(c=>norm(c[0]+' '+c[1])+' '+docDe(c[0]))}
+function composicao(t){ // códigos que compõem a centralizadora t (cadastro + clientes com compras na base)
+  const cc=D.cen[t][0],cods=new Set((CADcen&&CADcen.get(cc))||[]);for(const i of members[t])cods.add(D.clients[i][0]);if(CAD&&CAD.has(cc))cods.add(cc);
+  const naBase=new Map(D.clients.map((c,i)=>[c[0],i]));
+  return [...cods].map(cod=>{const i=naBase.get(cod),cad=CAD&&CAD.get(cod);return{cod,nome:(cad&&cad[0])||(i!==undefined?D.clients[i][1]:''),doc:cad?cad[1]:'',i,compra:i!==undefined&&start[i]>=0}}).sort((a,b)=>a.cod.localeCompare(b.cod))}
 function init(){
 hasAl=D.clients.some(c=>c[3]>=0);
 sel=null;ysel.clear();out=[];$('q').value='';
@@ -257,8 +276,8 @@ const sr=D.src||{orig:true};
 $('base').textContent=sr.orig?`Base original · notas até ${D.gen}`:sr.remote?`Base atualizada automaticamente em ${sr.at} · notas até ${D.gen}`:`Base atualizada em ${sr.at} a partir de “${sr.file}” · notas até ${D.gen}`;
 $('rs').hidden=!!(sr.orig||sr.remote);
 $('note').textContent=`Valor unitário = total ÷ quantidade (média ponderada); passe o mouse sobre o valor unitário para ver a faixa mín–máx. Último representante = representante da nota mais recente do cliente (sem Grade). ${sr.remote?'Linhas':nf.format(sr.orig?D.excl:sr.excl)+' linhas'} com Grade preenchida foram desconsideradas${sr.orig||sr.remote?'':' no arquivo importado'}.`;
-$('q').disabled=false;render()}
-function find(q){q=norm(q.trim());if(!q)return[];const idx=mode==='cli'?cIdx:nIdx,t=q.split(/\s+/),res=[];
+indexarDoc();$('q').disabled=false;render()}
+function find(q){q=norm(q.trim());if(!q)return[];if(/^[\d.\/\s-]+$/.test(q)&&q.replace(/\D/g,'').length>=8)q=q.replace(/\D/g,'');const idx=mode==='cli'?cIdx:nIdx,t=q.split(/\s+/),res=[];
 for(let i=0;i<idx.length&&res.length<40;i++)if(t.every(x=>idx[i].includes(x)))res.push(i);return res}
 function showDd(){const q=$('q').value,dd=$('dd');hits=find(q);hi=0;if(!q.trim()){dd.hidden=true;return}
 dd.innerHTML=hits.length?hits.map((i,n)=>{const x=mode==='cli'?D.clients[i]:D.cen[i];const tg=mode==='cli'?(x[2]>=0?'Centr. '+D.cen[x[2]][0]:''):nf.format(members[i].length)+' clientes';
@@ -278,10 +297,14 @@ function render(){const has=sel!==null;$('flt').hidden=!has;$('xl').hidden=!has;
 if(!has){$('kpi').innerHTML='';return}
 const byC=mode==='cen'&&!$('cons').checked;if(!byC&&['cl','ra','ru'].includes(sort.k))sort={k:'t',d:-1};
 if(mode==='cli'){const c=D.clients[sel],t=c[2]>=0?c[2]:cenByCode.get(c[0]);
-$('info').innerHTML=`<b>${esc(c[1])}</b><div class="mu">Código ${c[0]}`+(t!==undefined?` · Centralizadora: <a href="#" data-go="${t}">${D.cen[t][0]}${D.cen[t][1]?' – '+esc(D.cen[t][1]):''}</a>`:'')+'</div>'
+$('info').innerHTML=`<b>${esc(c[1])}</b><div class="mu">Código ${c[0]}${docDe(c[0])?' · CNPJ '+fmtDoc(docDe(c[0])):''}`+(t!==undefined?` · Centralizadora: <a href="#" data-go="${t}">${D.cen[t][0]}${D.cen[t][1]?' – '+esc(D.cen[t][1]):''}</a>`:'')+'</div>'
 +`<div class="mu" style="margin-top:2px">Representante alocado: <b class="tx">${hasAl?(esc(repLbl(c[3]))||'não informado'):'<span class="mu">indisponível nesta base</span>'}</b></div>`
 +`<div class="mu">Último representante que vendeu: <b class="tx">${esc(repLbl(c[4]))||'não informado'}</b>${c[5]?` <span class="s">(nota de ${fmtD(c[5])})</span>`:''}</div>`}
-else{const c=D.cen[sel];$('info').innerHTML=`<b>${esc(c[1]||'Centralizadora '+c[0])}</b><div class="mu">Centralizadora ${c[0]} · ${nf.format(members[sel].length)} clientes</div>`}
+else{const c=D.cen[sel],L=composicao(sel),nc=L.filter(x=>x.compra).length;
+$('info').innerHTML=`<b>${esc(c[1]||(CAD&&CAD.get(c[0])?CAD.get(c[0])[0]:'')||'Centralizadora '+c[0])}</b><div class="mu">Centralizadora ${c[0]}${docDe(c[0])?' · CNPJ '+fmtDoc(docDe(c[0])):''} · ${nf.format(L.length)} clientes${CAD?` (${nf.format(nc)} com compras desde ${D.y0})`:''}</div>`
++`<details class="comp"${L.length<=15?' open':''}><summary>Clientes que compõem a centralizadora (${nf.format(L.length)})</summary><div class="tw"><table><thead><tr><th>Código</th><th>Razão social</th><th>CNPJ</th><th>Compras</th></tr></thead><tbody>`
++L.map(x=>`<tr><td class="mo">${x.i!==undefined?`<a href="#" data-goc="${x.i}">${esc(x.cod)}</a>`:esc(x.cod)}</td><td>${esc(x.nome)}${x.cod===D.cen[sel][0]?' <span class="tagc">centralizadora</span>':''}</td><td class="mo">${esc(fmtDoc(x.doc))||'<span class="mu">–</span>'}</td><td>${x.compra?'<span class="tagc ok">com compras</span>':'<span class="tagc">sem compras</span>'}</td></tr>`).join('')
++`</tbody></table></div>${CAD?'':'<div class="mu s" style="margin-top:6px">CNPJ e clientes sem compras aparecem quando o arquivo dados/cadastro.json for gravado pelo n8n.</div>'}</details>`}
 let tq=0,tt=0;const its=new Set();for(const o of out){tq+=o.q;tt+=o.t;its.add(o.i)}
 $('kpi').innerHTML=[['Itens distintos',nf.format(its.size)],['Quantidade comprada',nf.format(tq)],['Total comprado','R$ '+cf.format(tt/100)]].map(x=>`<div class="card"><span class="mu s">${x[0]}</span><b>${x[1]}</b></div>`).join('');
 if(sort.k[0]==='T'&&!yrs.includes(+sort.k.slice(1)))sort={k:'t',d:-1};const g=sort.k[0]==='T'?o=>(o.y[+sort.k.slice(1)]||{t:0}).t:G[sort.k];out.sort((x,y)=>{const a=g(x),b=g(y);return(typeof a==='string'?a.localeCompare(b,'pt-BR'):a-b)*sort.d||y.t-x.t});
@@ -299,7 +322,7 @@ else if(e.key==='Enter'&&hits.length&&!d.hidden)pick(hits[hi]);else if(e.key==='
 $('dd').addEventListener('mousedown',e=>{const d=e.target.closest('div[data-i]');if(d){e.preventDefault();pick(+d.dataset.i)}});
 document.addEventListener('click',e=>{if(!e.target.closest('.sb'))$('dd').hidden=true});
 $('cons').onchange=()=>{shown=300;refresh()};$('yc').onclick=e=>{const b=e.target.closest('button');if(!b)return;const y=+b.dataset.y;if(!y)ysel.clear();else if(ysel.has(y))ysel.delete(y);else ysel.add(y);[...$('yc').children].forEach(x=>x.classList.toggle('on',+x.dataset.y?ysel.has(+x.dataset.y):!ysel.size));shown=300;refresh()};$('ft').oninput=()=>{shown=300;refresh()};
-$('info').addEventListener('click',e=>{const a=e.target.closest('a[data-go]');if(a){e.preventDefault();setMode('cen');pick(+a.dataset.go)}});
+$('info').addEventListener('click',e=>{const a=e.target.closest('a[data-go]');if(a){e.preventDefault();setMode('cen');pick(+a.dataset.go);return}const b=e.target.closest('a[data-goc]');if(b){e.preventDefault();setMode('cli');pick(+b.dataset.goc)}});
 $('tb').addEventListener('click',e=>{const h=e.target.closest('th[data-k]');if(h){const k=h.dataset.k;sort=sort.k===k?{k,d:-sort.d}:{k,d:/^(T\d|q$|t$|p$)/.test(k)?-1:1};render();return}if(e.target.id==='more'){shown+=500;render()}});
 
 $('xl').onclick=()=>{const byC=mode==='cen'&&!$('cons').checked,sc=mode==='cli'||byC,hd=[...(sc?['Cód. cliente','Cliente','Rep. alocado','Último representante','Data da última nota']:[]),'Código item','Item',...yrs.flatMap(y=>[`Quantidade ${y}`,`Preço unit. ${y} (R$)`,`Total ${y} (R$)`]),...(yrs.length>1?['Quantidade total','Preço unit. médio (R$)','Total geral (R$)']:[])];
